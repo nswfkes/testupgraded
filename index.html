@@ -145,4 +145,114 @@
 })();
 </script>
 
+
+<script>
+/* Single-image hologram renderer: holo-logo.png is the only artwork required. */
+(function () {
+  function startSingleImageHologram() {
+    const oldCanvas = document.getElementById('holo-canvas');
+    if (!oldCanvas || oldCanvas.dataset.singleHolo === '1') return;
+    const canvas = document.createElement('canvas');
+    canvas.id = 'holo-canvas';
+    canvas.className = oldCanvas.className;
+    canvas.setAttribute('aria-hidden', 'true');
+    canvas.dataset.singleHolo = '1';
+    oldCanvas.replaceWith(canvas);
+
+    const ctx = canvas.getContext('2d', { alpha: true });
+    if (!ctx) return;
+    const logo = new Image();
+    logo.src = 'holo-logo.png';
+    let tiltX = 0, tiltY = 0, targetX = 0, targetY = 0;
+    let width = 0, height = 0, dpr = 1;
+    let mask, maskCtx, colourLayer, colourCtx;
+
+    function resize() {
+      const rect = canvas.getBoundingClientRect();
+      if (!rect.width || !rect.height) return;
+      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      width = Math.round(rect.width * dpr);
+      height = Math.round(rect.height * dpr);
+      canvas.width = width; canvas.height = height;
+      mask = document.createElement('canvas');
+      colourLayer = document.createElement('canvas');
+      mask.width = colourLayer.width = width;
+      mask.height = colourLayer.height = height;
+      maskCtx = mask.getContext('2d');
+      colourCtx = colourLayer.getContext('2d');
+      render(performance.now());
+    }
+
+    function paintLogo() {
+      if (!logo.complete || !logo.naturalWidth || !maskCtx) return;
+      maskCtx.clearRect(0, 0, width, height);
+      const fit = Math.min(width / logo.naturalWidth, height / logo.naturalHeight) * 0.98;
+      const w = logo.naturalWidth * fit, h = logo.naturalHeight * fit;
+      maskCtx.drawImage(logo, (width-w)/2, (height-h)/2, w, h);
+    }
+
+    function render(now) {
+      if (!ctx || !width || !height) return;
+      tiltX += (targetX - tiltX) * 0.075;
+      tiltY += (targetY - tiltY) * 0.075;
+      const t = now * 0.00022;
+      colourCtx.clearRect(0, 0, width, height);
+      const shift = tiltX * width * 0.10;
+      const grad = colourCtx.createLinearGradient(
+        -width * 0.15 + shift, height * (0.15 + tiltY * 0.10),
+        width * (1.15 + tiltX * 0.10) + shift, height * (0.85 - tiltY * 0.10)
+      );
+      const hue = (now * 0.025) % 360;
+      for (let i = 0; i <= 8; i++) {
+        const p = i / 8;
+        grad.addColorStop(p, `hsl(${(hue + p*300 + 35*Math.sin(t*2+p*6.28))%360}, 95%, ${52 + 12*Math.sin(t+p*8)}%)`);
+      }
+      colourCtx.fillStyle = grad;
+      colourCtx.fillRect(0, 0, width, height);
+      colourCtx.globalCompositeOperation = 'destination-in';
+      colourCtx.drawImage(mask, 0, 0);
+      colourCtx.globalCompositeOperation = 'source-over';
+
+      ctx.clearRect(0, 0, width, height);
+      const dx = tiltX * width * 0.025, dy = tiltY * height * 0.025;
+      ctx.save();
+      ctx.translate(dx, dy);
+      ctx.globalAlpha = 0.98;
+      ctx.drawImage(colourLayer, 0, 0);
+      ctx.globalCompositeOperation = 'screen';
+      const shineX = ((now * 0.00008 + 0.15 + tiltX*0.12) % 1.35) * width - width*0.15;
+      const shine = ctx.createLinearGradient(shineX-width*.16, 0, shineX+width*.16, height);
+      shine.addColorStop(0, 'rgba(255,255,255,0)');
+      shine.addColorStop(.48, 'rgba(255,255,255,.28)');
+      shine.addColorStop(.53, 'rgba(255,255,255,.62)');
+      shine.addColorStop(1, 'rgba(255,255,255,0)');
+      ctx.fillStyle = shine;
+      ctx.fillRect(0, 0, width, height);
+      ctx.restore();
+      ctx.globalCompositeOperation = 'source-over';
+      requestAnimationFrame(render);
+    }
+
+    logo.onload = function () { resize(); };
+    window.addEventListener('resize', resize, { passive: true });
+    if ('DeviceOrientationEvent' in window) {
+      window.addEventListener('deviceorientation', function (e) {
+        if (e.gamma != null) targetX = Math.max(-1, Math.min(1, e.gamma / 35));
+        if (e.beta != null) targetY = Math.max(-1, Math.min(1, (e.beta - 35) / 45));
+      }, { passive: true });
+    }
+    window.addEventListener('pointermove', function (e) {
+      const r = canvas.getBoundingClientRect();
+      targetX = Math.max(-1, Math.min(1, ((e.clientX-r.left)/r.width-.5)*2));
+      targetY = Math.max(-1, Math.min(1, ((e.clientY-r.top)/r.height-.5)*2));
+    }, { passive: true });
+    if (window.ResizeObserver) new ResizeObserver(resize).observe(canvas);
+    resize();
+  }
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', startSingleImageHologram, { once: true });
+  } else startSingleImageHologram();
+})();
+</script>
+
 </body></html>
